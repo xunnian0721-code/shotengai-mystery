@@ -47,6 +47,30 @@
   .typing::after { content:"▍"; animation:blink 1s steps(1) infinite; }
   @keyframes blink { 50%{opacity:0} }
   .skip { font-size:.75rem; opacity:.5; text-align:right; margin:0; }
+  .choices { display:flex; flex-direction:column; gap:10px; }
+  .choices button.choice { margin:0; background:var(--card); color:var(--ink); border:2px solid var(--accent);
+                           box-shadow:none; font-size:1.05rem; }
+  .choices button.choice:disabled { opacity:.45; }
+  .choices button.choice.picked { opacity:1; background:var(--ok); border-color:var(--ok); color:#fff; }
+  /* 明亮可爱主题 */
+  body.cute { --bg:#fff6e9; --ink:#5a4636; --accent:#f08a5d; --card:#fffdf8; --line:#f6dcc0; --ok:#4caf7a;
+              font-family:"Hiragino Maru Gothic ProN","BIZ UDPGothic","Yu Gothic UI","Meiryo",sans-serif;
+              background-image:radial-gradient(#f6e2c8 1.5px, transparent 1.5px); background-size:22px 22px; }
+  body.cute header { background:linear-gradient(135deg,#f6a26b,#f07f8e); padding:26px 16px 22px;
+                     border-radius:0 0 28px 28px; box-shadow:0 4px 12px #f0a07a55; }
+  body.cute header h1 { font-size:1.6rem; letter-spacing:.08em; }
+  body.cute header h1::before { content:"🐾 "; } body.cute header h1::after { content:" 🐾"; }
+  body.cute .card { border-radius:20px; box-shadow:0 3px 0 var(--line); }
+  body.cute button { border-radius:999px; box-shadow:0 3px 0 #c9673f; font-weight:bold; }
+  body.cute button:active { transform:translateY(2px); box-shadow:0 1px 0 #c9673f; }
+  body.cute button.sub { box-shadow:none; background:#d9c4ad; }
+  body.cute .next { background:#f0fbf3; border-color:#a6dcb8; }
+  body.cute .dot.on { background:#f6a26b; }
+  body.cute .whisper { border:2px solid #9fd8a4; background:#effaf0; color:#3d6b45; font-style:normal;
+                       text-align:left; animation:pop .4s; }
+  @keyframes pop { 0%{transform:scale(.9);opacity:0} 100%{transform:scale(1);opacity:1} }
+  body.cute label { display:block; padding:8px 12px; margin:6px 0; border:2px solid var(--line); border-radius:14px; }
+  body.cute label:has(input:checked) { border-color:var(--accent); background:#fff0e6; }
 </style>
 </head>
 <body>
@@ -69,6 +93,17 @@ function typeText(elm, text, speed = 45) {
   elm.parentElement.addEventListener("click", finish, { once: true });
   tick();
 }
+// 界面文字：story.js 里 ui 没写的项目，用这里的默认值
+const U = Object.assign({
+  people: "👤 登場人物", notebook: "📒 捜査ノート", keyLabel: "🔑 鍵文字", progress: "手がかり",
+  whisper: "✉ メッセージ", finaleTitle: "🔍 推理タイム",
+  locked: "🔒 すべての手がかりを集めると、最後の謎が現れます。", answerHint: "答えを入力", answerButton: "答える",
+  correct: "⭕ 正解！", wrong: "❌ ちがうみたい。もう一度考えてみよう。", hintPrefix: "💡 ヒント：", solved: "✔ 解答ずみ",
+  tapToSkip: "タップで全文表示", backToNote: "▶ 手がかり一覧を見る", submit: "答えを提出する", choose: "1つ選んでください。",
+  firstOK: "⭕ 1問目は正解！", reset: "最初からやり直す", resetConfirm: "進行状況をリセットしますか？",
+  invalid: "このQRコードは無効です。", lockedStep: "まだこの場所には挑戦できません。前のお店の謎を先に解いてください。",
+  backToTop: "▶ トップにもどる", endingTitle: "🎉 クリア！",
+}, S.ui || {});
 document.getElementById("title").textContent = S.title;
 document.getElementById("subtitle").textContent = S.subtitle;
 document.title = S.title;
@@ -92,12 +127,18 @@ function progressBar(st, current) {
   return bar;
 }
 
-const keyText = s => s.keyChar ? `\n🔑 鍵文字【${s.keyPos}文字目】：「${s.keyChar}」` : "";
+const keyText = s => s.keyChar ? `\n${U.keyLabel}【${s.keyPos}文字目】：「${s.keyChar}」` : "";
+const whisperCard = (text, typed) => {
+  const wc = card("whisper"); wc.appendChild(el("div", "", U.whisper));
+  const p = el("p", ""); p.style.margin = "6px 0 0"; wc.appendChild(p);
+  if (typed) typeText(p, "「" + text + "」", 70); else p.textContent = "「" + text + "」";
+  return wc;
+};
 
 function showFinale(st) {
   const F = S.finale;
   const q = card();
-  q.appendChild(el("h3", "", "🔍 推理タイム"));
+  q.appendChild(el("h3", "", U.finaleTitle));
   if (st.cleared) { const p = el("p", "story"); q.appendChild(p); typeText(p, F.success, 55); return; }
   q.appendChild(el("p", "question", F.culpritQuestion));
   const opts = el("div");
@@ -109,15 +150,15 @@ function showFinale(st) {
   q.appendChild(opts);
   const w = el("p", "question", F.wordQuestion); w.style.whiteSpace = "pre-wrap"; w.style.marginTop = "14px";
   q.appendChild(w);
-  const inp = el("input"); inp.type = "text"; inp.placeholder = "ひらがなで入力"; inp.autocomplete = "off";
-  const btn = el("button", "", "推理を提出する");
+  const inp = el("input"); inp.type = "text"; inp.placeholder = U.answerHint; inp.autocomplete = "off";
+  const btn = el("button", "", U.submit);
   const msg = el("div", "msg"); msg.style.whiteSpace = "pre-wrap";
   q.append(inp, btn, msg);
   btn.onclick = () => {
     const sel = opts.querySelector("input:checked");
-    if (!sel) { msg.className = "msg ng"; msg.textContent = "犯人を選んでください。"; return; }
+    if (!sel) { msg.className = "msg ng"; msg.textContent = U.choose; return; }
     if (+sel.value !== F.culprit) { msg.className = "msg ng"; msg.textContent = "❌ " + F.culpritFail; return; }
-    if (!F.wordAnswers.some(a => norm(a) === norm(inp.value))) { msg.className = "msg ng"; msg.textContent = "⭕ 犯人は正解！\n❌ " + F.wordFail; return; }
+    if (!F.wordAnswers.some(a => norm(a) === norm(inp.value))) { msg.className = "msg ng"; msg.textContent = U.firstOK + "\n❌ " + F.wordFail; return; }
     const cur = load(); cur.cleared = true; save(cur);
     location.href = location.pathname;
   };
@@ -128,28 +169,26 @@ function showHome() {
   let c = card();
   c.appendChild(el("p", "story", S.intro));
   c.appendChild(progressBar(st));
-  c.appendChild(el("div", "", `手がかり ${st.solved.length} / ${S.steps.length}`));
-  (S.whispers || []).filter(w => st.solved.length >= w.after).slice(-1).forEach(w => {
-    const wc = card("whisper"); wc.appendChild(el("div", "", "✉ 差出人不明のメッセージ"));
-    wc.appendChild(el("p", "", "「" + w.text + "」")); wc.lastChild.style.margin = "6px 0 0";
-  });
+  c.appendChild(el("div", "", `${U.progress} ${st.solved.length} / ${S.steps.length}`));
+  (S.whispers || []).filter(w => st.solved.length >= w.after).slice(-1).forEach(w => whisperCard(w.text, false));
   if (S.suspects) {
     const sp = card("log");
-    sp.appendChild(el("h3", "", "👤 容疑者"));
+    sp.appendChild(el("h3", "", U.people));
     S.suspects.forEach(t => sp.appendChild(el("p", "", "・" + t)));
   }
   if (st.solved.length) {
     const log = card("log");
-    log.appendChild(el("h3", "", "📒 捜査ノート"));
+    log.appendChild(el("h3", "", U.notebook));
     S.steps.forEach(s => { if (st.solved.includes(s.id)) {
       log.appendChild(el("p", "", "■ " + s.shop + "\n" + s.next + keyText(s))); } });
   }
+  if (S.ending && st.solved.length >= S.steps.length) showEnding(false);
   if (S.mode === "free" && S.finale && st.solved.length >= S.steps.length) showFinale(st);
   else if (S.mode === "free" && S.finale) {
-    const hint = card(); hint.appendChild(el("p", "", "🔒 すべての手がかりを集めると、【推理】欄が現れます。"));
+    const hint = card(); hint.appendChild(el("p", "", U.locked));
   }
-  const r = el("button", "sub", "最初からやり直す");
-  r.onclick = () => { if (confirm("進行状況をリセットしますか？")) { localStorage.removeItem(KEY); location.href = location.pathname; } };
+  const r = el("button", "sub", U.reset);
+  r.onclick = () => { if (confirm(U.resetConfirm)) { localStorage.removeItem(KEY); location.href = location.pathname; } };
   app.appendChild(r);
 }
 
@@ -159,9 +198,9 @@ function showStep(i) {
   const unlocked = dev || S.mode === "free" || i === 0 ||st.solved.includes(S.steps[i-1].id);
   if (!unlocked) {
     const c = card();
-    c.appendChild(el("p", "", "まだこの場所の謎には挑戦できません。\n前のお店のQRコードを先に読み取って、謎を解いてください。"));
+    c.appendChild(el("p", "", U.lockedStep));
     c.firstChild.style.whiteSpace = "pre-wrap";
-    const a = el("a", "", "▶ トップにもどる"); a.href = location.pathname; c.appendChild(a);
+    const a = el("a", "", U.backToTop); a.href = location.pathname; c.appendChild(a);
     return;
   }
 
@@ -171,7 +210,7 @@ function showStep(i) {
   const storyEl = el("p", "story");
   c.appendChild(storyEl);
   if (st.solved.includes(step.id)) storyEl.textContent = step.story;
-  else { typeText(storyEl, step.story); c.appendChild(el("p", "skip", "タップで全文表示")); }
+  else { typeText(storyEl, step.story); c.appendChild(el("p", "skip", U.tapToSkip)); }
 
   const q = card();
   q.appendChild(el("p", "question", step.question));
@@ -180,55 +219,76 @@ function showStep(i) {
     const n = card("next");
     n.appendChild(el("p", "next", step.next + keyText(step)));
     n.firstChild.style.margin = 0;
-    const a = el("a", "", S.mode === "free" ? "▶ 捜査ノートを見る" : "▶ 手がかり一覧を見る"); a.href = location.pathname; n.appendChild(a);
+    const a = el("a", "", U.backToNote); a.href = location.pathname; n.appendChild(a);
   };
 
   if (st.solved.includes(step.id)) {
-    q.appendChild(el("div", "msg good", "✔ 解答ずみ"));
+    q.appendChild(el("div", "msg good", U.solved));
     showNext();
     return;
   }
 
-  const inp = el("input"); inp.type = "text"; inp.placeholder = "答えを入力"; inp.autocomplete = "off";
-  const btn = el("button", "", "答える");
+  // 有 choices 就显示选项按钮，没有就显示输入框
   const msg = el("div", "msg");
-  q.append(inp, btn, msg);
+  let inp = null, btn = null, choiceBtns = [];
+  if (step.choices) {
+    const box = el("div", "choices");
+    step.choices.forEach(c => { const b = el("button", "choice", c); b.onclick = () => submit(c); box.appendChild(b); choiceBtns.push(b); });
+    q.append(box, msg);
+  } else {
+    inp = el("input"); inp.type = "text"; inp.placeholder = U.answerHint; inp.autocomplete = "off";
+    btn = el("button", "", U.answerButton);
+    q.append(inp, btn, msg);
+  }
 
-  const submit = () => {
-    const v = norm(inp.value);
+  const submit = (picked) => {
+    const v = norm(picked != null ? picked : inp.value);
     if (!v) return;
     const cur = load();
     if (step.answers.some(a => norm(a) === v)) {
       if (!cur.solved.includes(step.id)) cur.solved.push(step.id);
       save(cur);
-      msg.className = "msg good"; msg.textContent = "⭕ 正解！";
-      inp.disabled = btn.disabled = true;
+      msg.className = "msg good"; msg.textContent = U.correct;
+      if (inp) inp.disabled = btn.disabled = true;
+      choiceBtns.forEach(b => { b.disabled = true; if (norm(b.textContent) === v) b.classList.add("picked"); });
+      const oldBar = c.querySelector(".bar"); if (oldBar) oldBar.replaceWith(progressBar(cur));   // 进度条立刻更新
       showNext();
-      // 刚好达到某个数量时，弹出匿名低语
+      if (S.ending && cur.solved.length >= S.steps.length) showEnding(true);
+      // 刚好达到某个数量时，弹出小消息
       const w = (S.whispers || []).find(w => w.after === cur.solved.length);
       if (w) setTimeout(() => {
-        const wc = card("whisper"); wc.appendChild(el("div", "", "✉ 新しいメッセージが届いた"));
-        const p = el("p", ""); p.style.margin = "6px 0 0"; wc.appendChild(p); typeText(p, "「" + w.text + "」", 90);
-        wc.scrollIntoView({ behavior: "smooth" });
+        const wc = whisperCard(w.text, true);
+        if (wc.scrollIntoView) wc.scrollIntoView({ behavior: "smooth" });
       }, 1500);
     } else {
       cur.tries[step.id] = (cur.tries[step.id] || 0) + 1; save(cur);
       msg.className = "msg ng";
-      msg.textContent = "❌ ちがうみたい。もう一度考えてみよう。";
-      if (cur.tries[step.id] >= 2 && step.hint) msg.textContent += "\n💡 ヒント：" + step.hint;
+      msg.textContent = U.wrong;
+      if (cur.tries[step.id] >= 2 && step.hint) msg.textContent += "\n" + U.hintPrefix + step.hint;
       msg.style.whiteSpace = "pre-wrap";
       q.classList.remove("shake"); void q.offsetWidth; q.classList.add("shake");
     }
   };
-  btn.onclick = submit;
-  inp.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+  if (btn) {
+    btn.onclick = () => submit();
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
+  }
+}
+
+// 结局卡片（全部答对后显示）
+function showEnding(typed) {
+  const e = card("next");
+  e.appendChild(el("h3", "", U.endingTitle));
+  const p = el("p", "story"); p.style.margin = 0; e.appendChild(p);
+  if (typed) { typeText(p, S.ending, 50); if (e.scrollIntoView) setTimeout(() => e.scrollIntoView({ behavior: "smooth" }), 300); }
+  else p.textContent = S.ending;
 }
 
 const k = params.get("k");
 if (!k) showHome();
 else {
   const i = S.steps.findIndex(s => s.id === k);
-  if (i < 0) { card().textContent = "このQRコードは無効です。"; }
+  if (i < 0) { card().textContent = U.invalid; }
   else showStep(i);
 }
 </script>
